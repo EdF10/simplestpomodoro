@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus timer and tasks</title>
+<meta name="claude:search" content="A focus timer paired with a to-do list. Pick a task, start a work session (25 minutes by default, or any custom length), then take short or long breaks; each finished session is counted against the task. A study-time tracker below totals time spent focusing, with week and year bar charts, a month calendar shaded by time studied, an all-time total and a day streak. Minimal white and grey design with a light/dark toggle, and a thin progress ring around a large countdown. Also known as a Pomodoro timer or work-session tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#f1f1f1,#1a1a1a);--land:light-dark(#fff,#232323);--ink:light-dark(#2b2b2b,#e8e8e8);--soft:light-dark(#707070,#a3a3a3);--brown:light-dark(#9a9a9a,#666);--mag:light-dark(#3d3d3d,#d6d6d6);--line:light-dark(#dcdcdc,#383838)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-mode=light]{color-scheme:light}:root[data-mode=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100%}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+.map{position:relative;display:grid;place-items:center;padding:24px max(16px,4vw);gap:18px;align-content:center}
+.map svg.bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.dial{position:relative;width:min(78vw,440px);aspect-ratio:1;display:grid;place-items:center}
+.dial svg{position:absolute;inset:0;width:100%;height:100%}
+.read{position:relative;text-align:center}
+.time{font-weight:800;font-size:clamp(56px,13vw,104px);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.mode{font-weight:600;color:var(--soft);font-size:17px}
+.now{font-size:15px;color:var(--soft);max-width:26ch;margin:6px auto 0;overflow-wrap:anywhere}
+.modes,.ctl{position:relative;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--land);cursor:pointer;font-weight:500}
+button:hover{border-color:var(--soft)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--sea);border-color:var(--ink)}
+#go{background:var(--mag);border-color:var(--mag);color:var(--sea);min-width:130px;font-weight:700}
+aside{background:var(--land);padding:28px max(16px,3vw);display:flex;flex-direction:column;gap:18px;border-left:1px solid var(--line)}
+@media(max-width:820px){aside{border-left:0;border-top:1px solid var(--line)}}
+h1{font-weight:700;font-size:clamp(32px,4vw,44px);line-height:1.05;margin:0}
+.sub{margin:4px 0 0;color:var(--soft)}
+.stats{display:flex;gap:28px;flex-wrap:wrap}
+.stats b{display:block;font-size:34px;font-weight:800;line-height:1.1;color:var(--ink)}
+.stats span{font-size:14px;color:var(--soft)}
+form{display:flex;gap:8px}
+.study{background:var(--land);border-top:1px solid var(--line);padding:32px max(16px,4vw);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:32px;align-items:center}
+@media(max-width:820px){.study{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:28px;line-height:1.1;margin:0;font-weight:700}
+.study .stats{margin:18px 0}
+.days{display:flex;flex-direction:column;gap:10px}
+.day{display:grid;grid-template-columns:3.4em minmax(0,1fr) 5em;gap:12px;align-items:center;font-size:14px}
+.day i{display:block;height:14px;border-radius:7px;background:var(--brown);min-width:3px}
+.day.today i{background:var(--mag)}
+.day.today span{font-weight:700}
+.day span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft)}
+.rng{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.seg,.nav{display:flex;gap:6px;align-items:center}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--sea);border-color:var(--ink)}
+.nav button{width:44px;padding:0;font-size:20px}
+.nav span{min-width:9.5em;text-align:center;font-weight:600}
+button:disabled{opacity:.35;cursor:default}
+.set{position:relative;width:min(100%,460px);background:var(--land);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.set[hidden]{display:none}
+.sethead{margin:0;font-weight:700}
+#lenbtn{width:44px;padding:0;display:grid;place-items:center}
+#lenbtn[aria-expanded=true]{background:var(--ink);color:var(--sea);border-color:var(--ink)}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 12px}
+.fields label{display:flex;flex-direction:column;font-size:14px;color:var(--soft);gap:4px}
+.fields input{min-height:44px;font-size:16px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--land);color:var(--ink)}
+.pre{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.pre button{min-height:40px;font-size:14px;padding:0 12px}
+.top{display:flex;justify-content:flex-end;margin:-8px 0 -12px}
+#theme{display:flex;align-items:center;gap:8px;font-size:15px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal div{aspect-ratio:1.15;border-radius:8px;padding:4px 7px;font-size:13px;display:flex;flex-direction:column;justify-content:space-between;background:var(--line);font-variant-numeric:tabular-nums}
+.cal .h{background:none;aspect-ratio:auto;color:var(--soft);padding:0;text-align:center}
+.cal .e{background:none}
+.cal .now{outline:2px solid var(--ink);outline-offset:1px}
+@media(max-width:600px){.cal small{display:none}}
+.study{align-items:start}
+#add,#logm{flex:1;min-height:44px;font-size:16px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:transparent}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+li input[type=checkbox]{width:22px;height:22px;accent-color:var(--brown);margin:11px}
+li .t{overflow-wrap:anywhere;cursor:pointer;padding:6px 0}
+li.done .t{text-decoration:line-through;color:var(--soft)}
+li.cur .t{font-weight:800;color:var(--mag)}
+li .n{font-size:14px;color:var(--soft);font-weight:600;white-space:nowrap}
+li button{border:0;background:none;padding:0;width:44px;font-size:22px;color:var(--soft)}
+.hint{font-size:14px;color:var(--soft);margin:0}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar button{min-height:40px;font-size:15px;padding:0 14px;border-width:1.5px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--land);padding:10px 16px;border-radius:12px;display:none;gap:12px;align-items:center}
+#toast button{min-height:36px;background:transparent;color:inherit;border-color:currentColor}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<section class="map">
+<div class="dial">
+<svg viewBox="0 0 200 200" aria-hidden="true">
+<circle id="track" cx="100" cy="100" r="86" fill="none" stroke="var(--line)" stroke-width="3"/>
+<circle id="arc" cx="100" cy="100" r="86" fill="none" stroke="var(--mag)" stroke-width="3" transform="rotate(-90 100 100)" style="transition:stroke-dashoffset .4s linear"/>
+</svg>
+<div class="read">
+<div class="mode" id="mode">Focus</div>
+<div class="time" id="time" aria-live="off">25:00</div>
+<div class="now" id="now">No task picked</div>
+</div>
+</div>
+<div class="modes" role="group" aria-label="Session type">
+<button id="m-focus" data-m="focus">Focus 25</button>
+<button id="m-short" data-m="short">Break 5</button>
+<button id="m-long" data-m="long">Long break 15</button>
+</div>
+<div class="ctl">
+<button id="go">Start</button>
+<button id="reset">Reset</button>
+<button id="skip">Skip</button>
+<button id="lenbtn" aria-expanded="false" aria-controls="set" aria-label="Timer lengths" title="Timer lengths"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</div>
+<div class="set" id="set" hidden>
+<p class="sethead">Timer lengths</p>
+<div class="fields">
+<label for="l-focus">Focus (minutes)<input id="l-focus" type="number" min="1" max="240" inputmode="numeric"></label>
+<label for="l-short">Short break (minutes)<input id="l-short" type="number" min="1" max="240" inputmode="numeric"></label>
+<label for="l-long">Long break (minutes)<input id="l-long" type="number" min="1" max="240" inputmode="numeric"></label>
+<label for="l-every">Long break after (sessions)<input id="l-every" type="number" min="1" max="12" inputmode="numeric"></label>
+</div>
+<div class="pre"><button type="button" data-p="25,5,15">25 / 5 / 15</button><button type="button" data-p="50,10,30">50 / 10 / 30</button><button type="button" data-p="90,15,30">90 / 15 / 30</button><button type="button" id="l-reset">Reset to default</button><button type="button" id="l-done">Done</button></div>
+</div>
+</section>
+<aside>
+<div class="top"><button id="theme" aria-label="Switch to dark mode"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path id="ticon" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="tlabel">Dark</span></button></div>
+<div>
+<h1>Focus timer and tasks</h1>
+<p class="sub">Click a task to work on it. Each finished focus session counts toward it.</p>
+</div>
+<div class="stats">
+<div><b id="s-done">0</b><span>sessions today</span></div>
+<div><b id="s-left">0</b><span>tasks open</span></div>
+</div>
+<form id="f"><input id="add" placeholder="Add a task and press Enter" autocomplete="off" aria-label="New task"><button>Add</button></form>
+<ul id="list"></ul>
+<div class="bar">
+<button id="clear">Clear finished</button>
+<p class="hint">Space starts or pauses. Saved in this browser only.</p>
+</div>
+<p class="hint" id="sample">The tasks above are examples; tick or delete them.</p>
+</aside>
+</main>
+<section class="study" aria-labelledby="sh">
+<div>
+<h2 id="sh">Study time</h2>
+<p class="sub">Counted while a focus session runs; paused time doesn't count.</p>
+<div class="stats">
+<div><b id="t-today">0m</b><span>today</span></div>
+<div><b id="t-week">0m</b><span id="t-wl">last 7 days</span></div>
+<div><b id="t-all">0m</b><span>all time</span></div>
+<div><b id="t-streak">0</b><span>day streak</span></div>
+</div>
+<form id="lf"><input id="logm" type="number" min="1" max="600" inputmode="numeric" placeholder="Studied without the timer? Minutes" aria-label="Minutes to add to today"><button>Log</button></form>
+</div>
+<div>
+<div class="rng">
+<div class="seg" role="group" aria-label="Range"><button id="r-week" data-r="week">Week</button><button id="r-month" data-r="month">Month</button><button id="r-year" data-r="year">Year</button></div>
+<div class="nav"><button id="prev" aria-label="Previous period">‹</button><span id="plabel">Last 7 days</span><button id="next" aria-label="Next period">›</button></div>
+</div>
+<div id="chart"></div>
+</div>
+</section>
+<div id="toast" role="status"><span id="tmsg"></span><button id="undo">Undo</button></div>
+<script>
+{
+const LEN={focus:25,short:5,long:15,every:4},LK=['focus','short','long','every'],NAME={focus:'Focus',short:'Short break',long:'Long break'};
+const $=id=>document.getElementById(id);
+const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(),today=()=>key(new Date());
+const fm=s=>{const m=Math.floor(s/60),h=Math.floor(m/60);return h?h+'h '+(m%60)+'m':m+'m'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S;
+try{S=JSON.parse(localStorage.getItem('focus-v1'))}catch(e){}
+if(!S)S={tasks:[
+{id:1,t:'Reply to the three emails flagged yesterday',done:false,n:1},
+{id:2,t:'Outline next week\'s plan',done:false,n:0},
+{id:3,t:'Tidy the downloads folder',done:true,n:1}],cur:1,nid:4,day:today(),count:0,mins:0,sample:true};
+if(S.len)for(const k of LK){const v=+S.len[k];if(v>=1&&v<=(k==='every'?12:240))LEN[k]=Math.round(v)}
+if(!S.hist){S.hist={};if(S.mins&&S.day)S.hist[S.day]=S.mins*60}
+if(S.day!==today()){S.day=today();S.count=0;S.mins=0}
+let mode='focus',left=LEN.focus*60,full=left,end=0,tick=null,since=0,undoFn=null,toastT;
+let rng=['week','month','year'].includes(S.view)?S.view:'week',off=0;
+const sec=d=>S.hist[key(d)]||0;
+const rows=a=>{const max=Math.max(1,...a.map(x=>x.s));return '<div class="days">'+a.map(x=>`<div class="day ${x.cur?'today':''}"><span>${x.l}</span><i style="width:${x.s/max*100}%"></i><span>${fm(x.s)}</span></div>`).join('')+'</div>'};
+function study(){
+const t=new Date();t.setHours(12,0,0,0);const tk=key(t);
+let html,lab,tot=0,wl;
+if(rng==='week'){
+const e=new Date(t);e.setDate(e.getDate()-7*off);const a=[];
+for(let i=6;i>=0;i--){const d=new Date(e);d.setDate(e.getDate()-i);const s=sec(d);tot+=s;a.push({l:key(d)===tk?'Today':d.toLocaleDateString(undefined,{weekday:'short'}),s,cur:key(d)===tk,d})}
+html=rows(a);const f=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+lab=off?f(a[0].d)+' – '+f(e):'Last 7 days';wl=off?'that week':'last 7 days';
+}else if(rng==='month'){
+const m=new Date(t.getFullYear(),t.getMonth()-off,1,12),n=new Date(m.getFullYear(),m.getMonth()+1,0).getDate(),lead=(m.getDay()+6)%7,c=[];
+for(let i=1;i<=n;i++){const d=new Date(m.getFullYear(),m.getMonth(),i,12);const s=sec(d);tot+=s;c.push({i,s,now:key(d)===tk,d})}
+const max=Math.max(1,...c.map(x=>x.s)),wk=[];
+for(let i=0;i<7;i++){const d=new Date(2024,0,1+i);wk.push(`<div class="h">${d.toLocaleDateString(undefined,{weekday:'narrow'})}</div>`)}
+html='<div class="cal">'+wk.join('')+'<div class="e"></div>'.repeat(lead)+c.map(x=>{const p=x.s?Math.round(22+78*x.s/max):0;const dk=p>55;
+return `<div class="${x.now?'now':''}" style="background:${p?`color-mix(in srgb,var(--mag) ${p}%,var(--line))`:''};color:${dk?'var(--sea)':'var(--ink)'}" title="${fm(x.s)}" aria-label="${x.d.toLocaleDateString(undefined,{month:'long',day:'numeric'})}: ${fm(x.s)}"><b>${x.i}</b><small>${x.s?fm(x.s):''}</small></div>`}).join('')+'</div>';
+lab=m.toLocaleDateString(undefined,{month:'long',year:'numeric'});wl=off?'that month':'this month';
+}else{
+const y=t.getFullYear()-off,a=[];
+for(let mo=0;mo<12;mo++){let s=0;const d=new Date(y,mo,1,12);while(d.getMonth()===mo){s+=sec(d);d.setDate(d.getDate()+1)}tot+=s;
+a.push({l:new Date(y,mo,1).toLocaleDateString(undefined,{month:'short'}),s,cur:!off&&mo===t.getMonth()})}
+html=rows(a);lab=String(y);wl=off?'that year':'this year';
+}
+$('chart').innerHTML=html;$('plabel').textContent=lab;$('t-wl').textContent=wl;$('next').disabled=off===0;
+for(const b of document.querySelectorAll('.seg button'))b.setAttribute('aria-pressed',b.dataset.r===rng);
+$('t-today').textContent=fm(sec(t));
+$('t-week').textContent=fm(tot);
+$('t-all').textContent=fm(Object.values(S.hist).reduce((a,b)=>a+b,0));
+let n=0;const d=new Date(t);if(!(S.hist[key(d)]>=60))d.setDate(d.getDate()-1);
+while(S.hist[key(d)]>=60){n++;d.setDate(d.getDate()-1)}
+$('t-streak').textContent=n;
+}
+const save=()=>{try{localStorage.setItem('focus-v1',JSON.stringify(S))}catch(e){}};
+const C=2*Math.PI*86,arc=$('arc');arc.style.strokeDasharray=C;
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function paint(){
+const tot=full;
+$('m-focus').textContent='Focus '+LEN.focus;$('m-short').textContent='Break '+LEN.short;$('m-long').textContent='Long break '+LEN.long;
+$('time').textContent=fmt(left);
+$('mode').textContent=NAME[mode];
+arc.style.strokeDashoffset=C*(1-left/tot);
+arc.style.stroke=mode==='focus'?'var(--mag)':'var(--brown)';
+document.title=(tick?fmt(left)+' · ':'')+'Focus timer and tasks';
+$('go').textContent=tick?'Pause':(left<tot?'Resume':'Start');
+for(const b of document.querySelectorAll('.modes button'))b.setAttribute('aria-pressed',b.dataset.m===mode);
+const c=S.tasks.find(x=>x.id===S.cur);
+$('now').textContent=mode==='focus'?(c?c.t:'No task picked'):'Step away from the screen';
+}
+function render(){
+$('list').innerHTML=S.tasks.map(x=>`<li class="${x.done?'done':''} ${x.id===S.cur?'cur':''}" data-id="${x.id}">
+<input type="checkbox" id="c${x.id}" ${x.done?'checked':''} aria-label="Done">
+<span class="t" tabindex="0" role="button">${esc(x.t)}</span>
+<span class="n">${x.n?x.n+(x.n>1?' sessions':' session'):''}</span>
+<button aria-label="Delete task" class="del">×</button></li>`).join('');
+$('s-done').textContent=S.count;study();
+$('s-left').textContent=S.tasks.filter(x=>!x.done).length;
+$('sample').style.display=S.sample?'':'none';
+paint();save();
+}
+let ac;
+function chime(){try{ac=ac||new AudioContext();const t=ac.currentTime;[660,880,990].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(0,t+i*.18);g.gain.linearRampToValueAtTime(.2,t+i*.18+.02);g.gain.exponentialRampToValueAtTime(.001,t+i*.18+.5);o.connect(g).connect(ac.destination);o.start(t+i*.18);o.stop(t+i*.18+.6)})}catch(e){}}
+function stop(){clearInterval(tick);tick=null}
+function setMode(m){stop();mode=m;left=full=LEN[m]*60;paint()}
+function fillLen(){for(const k of LK)$('l-'+k).value=LEN[k]}
+function setLen(k,v){v=Math.round(+v);if(!(v>=1&&v<=(k==='every'?12:240))){fillLen();return}
+LEN[k]=v;S.len={...LEN};if(!tick&&k===mode&&left===full)setMode(mode);else paint();save()}
+function finish(){
+stop();chime();
+if(mode==='focus'){S.count++;since++;const c=S.tasks.find(x=>x.id===S.cur);if(c)c.n++;render();setMode(since%LEN.every===0?'long':'short');toast('Focus session done. Time for a break.')}
+else{setMode('focus');toast('Break over. Ready when you are.')}
+}
+function start(){
+if(tick){stop();paint();study();save();return}
+try{ac=ac||new AudioContext();ac.resume()}catch(e){}
+end=Date.now()+left*1000;
+let last=Date.now(),k=0;
+tick=setInterval(()=>{
+const now=Date.now();
+if(mode==='focus'){const d=today();S.hist[d]=(S.hist[d]||0)+(Math.min(now,end)-last)/1000}
+last=now;if(++k%4===0)study();if(k%40===0)save();
+left=(end-now)/1000;if(left<=0){left=0;finish()}else paint()},250);
+paint();
+}
+function toast(m,undo){undoFn=undo||null;$('tmsg').textContent=m;$('undo').style.display=undo?'':'none';$('toast').style.display='flex';clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.display='none',5000)}
+$('go').onclick=start;
+$('reset').onclick=()=>setMode(mode);
+$('skip').onclick=()=>{if(mode==='focus')setMode((since+1)%LEN.every===0?'long':'short');else setMode('focus')};
+for(const b of document.querySelectorAll('.modes button'))b.onclick=()=>setMode(b.dataset.m);
+$('f').onsubmit=e=>{e.preventDefault();const v=$('add').value.trim();if(!v)return;const id=S.nid++;S.tasks.push({id,t:v,done:false,n:0});if(!S.tasks.some(x=>x.id===S.cur&&!x.done))S.cur=id;$('add').value='';render()};
+$('list').addEventListener('click',e=>{
+const li=e.target.closest('li');if(!li)return;const id=+li.dataset.id,i=S.tasks.findIndex(x=>x.id===id);
+if(e.target.classList.contains('del')){const x=S.tasks[i];S.tasks.splice(i,1);if(S.cur===id)S.cur=null;S.sample=false;render();toast('Task deleted.',()=>{S.tasks.splice(i,0,x);render()})}
+else if(e.target.type==='checkbox'){S.tasks[i].done=e.target.checked;S.sample=false;render()}
+else if(e.target.classList.contains('t')){S.cur=id;render()}
+});
+$('list').addEventListener('keydown',e=>{if(e.target.classList.contains('t')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.target.click()}});
+$('undo').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('toast').style.display='none'};
+$('lf').onsubmit=e=>{e.preventDefault();const m=Math.round(+$('logm').value);if(!(m>0&&m<=600))return;const d=today();S.hist[d]=(S.hist[d]||0)+m*60;$('logm').value='';render();toast(m+' min logged for today.',()=>{S.hist[d]-=m*60;render()})};
+for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>{rng=b.dataset.r;off=0;S.view=rng;study();save()};
+$('prev').onclick=()=>{off++;study()};
+$('next').onclick=()=>{if(off>0){off--;study()}};
+const mq=matchMedia('(prefers-color-scheme: dark)');
+const R=document.documentElement;
+const isDark=()=>{const m=R.dataset.mode,t=R.dataset.theme;return m?m==='dark':t?t==='dark':mq.matches};
+function showTheme(){const d=isDark();$('tlabel').textContent=d?'Light':'Dark';$('theme').setAttribute('aria-label',d?'Switch to light mode':'Switch to dark mode');
+$('ticon').setAttribute('d',d?'M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z':'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z')}
+if(S.theme==='dark'||S.theme==='light')R.dataset.mode=S.theme;
+$('theme').onclick=()=>{S.theme=isDark()?'light':'dark';R.dataset.mode=S.theme;showTheme();save()};
+mq.addEventListener('change',showTheme);
+const themeObs=new MutationObserver(showTheme);themeObs.observe(R,{attributes:true,attributeFilter:['data-theme']});
+showTheme();
+for(const k of LK)$('l-'+k).onchange=e=>setLen(k,e.target.value);
+for(const b of document.querySelectorAll('.pre button[data-p]'))b.onclick=()=>{const[f,s,l]=b.dataset.p.split(',');setLen('focus',f);setLen('short',s);setLen('long',l);fillLen()};
+$('l-reset').onclick=()=>{setLen('focus',25);setLen('short',5);setLen('long',15);setLen('every',4);fillLen()};
+fillLen();
+const showSet=o=>{$('set').hidden=!o;$('lenbtn').setAttribute('aria-expanded',o);if(o)$('l-focus').focus()};
+$('lenbtn').onclick=()=>showSet($('set').hidden);
+$('l-done').onclick=()=>{showSet(false);$('lenbtn').focus()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('set').hidden){showSet(false);$('lenbtn').focus()}});
+addEventListener('pagehide',save);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+$('clear').onclick=()=>{const d=S.tasks.filter(x=>x.done);if(!d.length)return;S.tasks=S.tasks.filter(x=>!x.done);S.sample=false;render();toast(d.length+' finished task'+(d.length>1?'s':'')+' cleared.')};
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.target.closest('input,button,[role=button]')){e.preventDefault();start()}});
+render();
+}
+</script>
+</body>
+</html>
